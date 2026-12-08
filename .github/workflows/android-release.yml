@@ -1,0 +1,217 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      app_id:
+        description: Android applicationId
+        required: false
+        default: win.liuping.surf
+      app_name:
+        description: Android display name
+        required: false
+        default: Surf
+      arch:
+        description: Android ABI (arm64, armv7, amd64, universal, or comma-separated)
+        required: false
+        default: arm64
+      env:
+        description: Build environment (pre or stable)
+        required: false
+        default: stable
+        type: choice
+        options:
+          - stable
+          - pre
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+  GO_VERSION: '1.27.1'
+  NDK_VERSION: r28c
+  DEFAULT_APP_ID: win.liuping.surf
+  DEFAULT_APP_NAME: Surf
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Resolve build configuration
+        id: cfg
+        shell: bash
+        env:
+          INPUT_APP_ID: ${{ github.event.inputs.app_id }}
+          INPUT_APP_NAME: ${{ github.event.inputs.app_name }}
+          INPUT_ARCH: ${{ github.event.inputs.arch }}
+          INPUT_ENV: ${{ github.event.inputs.env }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          app_id="${INPUT_APP_ID:-$DEFAULT_APP_ID}"
+          app_name="${INPUT_APP_NAME:-$DEFAULT_APP_NAME}"
+          arch="${INPUT_ARCH:-arm64,armv7,amd64}"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            if [[ "$TAG" == *-* ]]; then
+              build_env="pre"
+            else
+              build_env="stable"
+            fi
+          else
+            build_env="${INPUT_ENV:-stable}"
+          fi
+          echo "app_id=$app_id" >> "$GITHUB_OUTPUT"
+          echo "app_name=$app_name" >> "$GITHUB_OUTPUT"
+          echo "arch=$arch" >> "$GITHUB_OUTPUT"
+          echo "env=$build_env" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve Android version
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          committed_name="$(sed -n 's/^version: \([^+]*\)+.*/\1/p' pubspec.yaml)"
+          committed_code="$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' pubspec.yaml)"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]; then
+              echo "::error::$TAG is neither vX.Y.Z nor vX.Y.Z-pre.N[+M]"
+              exit 1
+            fi
+            name="${BASH_REMATCH[1]}"
+          else
+            name="$committed_name"
+          fi
+          build="$(date -u +%Y%m%d%H)"
+          if ((build <= ${committed_code:-0})); then
+            build=$((committed_code + 1))
+          fi
+          sed "s/^version: .*/version: $name+$build/" pubspec.yaml > pubspec.yaml.tmp
+          mv pubspec.yaml.tmp pubspec.yaml
+          echo "Resolved pubspec version: $name+$build"
+
+      - name: Apply Android rebrand patch
+        shell: bash
+        env:
+          APP_ID: ${{ steps.cfg.outputs.app_id }}
+          APP_NAME: ${{ steps.cfg.outputs.app_name }}
+        run: |
+          icon_args=()
+          if [[ -d ".github/custom_icons" ]]; then
+            icon_args=(--icon-dir ".github/custom_icons")
+          fi
+          python3 .github/scripts/rebrand_android.py \
+            --app-id "$APP_ID" \
+            --app-name "$APP_NAME" \
+            --repository "$GITHUB_REPOSITORY" \
+            "${icon_args[@]}"
+
+      - name: Setup Android Signing
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE" || -z "$KEY_ALIAS" || -z "$STORE_PASSWORD" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Missing Android signing secrets (KEYSTORE, KEY_ALIAS, STORE_PASSWORD, KEY_PASSWORD). Refusing to fall back to debug signing."
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 --decode > android/app/keystore.jks
+          {
+            echo "keyAlias=$KEY_ALIAS"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyPassword=$KEY_PASSWORD"
+          } >> android/local.properties
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+          cache-dependency-path: |
+            core/go.sum
+            android/core/build.gradle.kts
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        id: build-ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: true
+          link-to-sdk: true
+
+      - name: Get Flutter Dependencies
+        run: |
+          flutter --version
+          flutter pub get
+
+      - name: Fetch CA certificates
+        shell: bash
+        env:
+          CA_BUNDLE: cacert-2026-09-25.pem
+          CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
+        run: |
+          bundle=core/Clash.Meta/component/ca/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
+
+      - name: Build Android APK
+        env:
+          ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
+          BUILD_ENV: ${{ steps.cfg.outputs.env }}
+          BUILD_ARCH: ${{ steps.cfg.outputs.arch }}
+        run: |
+          arch_args=()
+          IFS=',' read -ra arches <<< "$BUILD_ARCH"
+          for item in "${arches[@]}"; do
+            trimmed="$(echo "$item" | xargs)"
+            [[ -n "$trimmed" ]] && arch_args+=(--arch "$trimmed")
+          done
+          dart tool/package.dart android --env "$BUILD_ENV" "${arch_args[@]}" -v
+
+      - name: Generate SHA256SUMS
+        shell: bash
+        run: |
+          cd dist
+          sha256sum *.apk > SHA256SUMS.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: ./dist
+          overwrite: true
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ./dist/*.apk
+            ./dist/SHA256SUMS.txt
+          prerelease: ${{ steps.cfg.outputs.env != 'stable' }}
+          make_latest: ${{ steps.cfg.outputs.env == 'stable' }}
+          generate_release_notes: true
