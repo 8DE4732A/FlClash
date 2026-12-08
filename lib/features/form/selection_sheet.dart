@@ -25,6 +25,7 @@ class SelectionSheet<T> extends ConsumerStatefulWidget {
   final ValueChanged<T> onSelected;
   final String? emptyLabel;
   final NullStatus? loadingStatus;
+  final IconButtonData? primaryAction;
 
   /// A picked item collapses out instead of the sheet closing, which it does
   /// once the last item is picked.
@@ -40,6 +41,7 @@ class SelectionSheet<T> extends ConsumerStatefulWidget {
     required this.onSelected,
     this.emptyLabel,
     this.loadingStatus,
+    this.primaryAction,
     this.removeOnSelect = false,
   });
 
@@ -304,6 +306,7 @@ class _SelectionSheetState<T> extends ConsumerState<SelectionSheet<T>>
         _countOf(widget.sections) >= sheetSearchMinItemCount;
     return Scaffold(
       title: widget.title,
+      primaryAction: widget.primaryAction,
       searchState: searchable
           ? AppBarSearchState(onSearch: _handleSearch)
           : null,

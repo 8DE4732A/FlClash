@@ -9,6 +9,7 @@ import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/landing_proxy.dart';
 import 'package:fl_clash/providers/route_state.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:flutter/widgets.dart';
@@ -52,6 +53,13 @@ class _CoreContainerState extends ConsumerState<CoreManager>
       }
     });
     ref.listenManual(setupPatchProvider, (prev, next) {
+      if (prev != next) {
+        ref
+            .read(setupActionProvider.notifier)
+            .applyProfileDebounce(silence: true);
+      }
+    });
+    ref.listenManual(landingProxySelectionProvider, (prev, next) {
       if (prev != next) {
         ref
             .read(setupActionProvider.notifier)

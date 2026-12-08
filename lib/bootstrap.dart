@@ -116,10 +116,17 @@ class Bootstrap {
       totalTraffic: const Traffic(),
       systemUiOverlayStyle: const SystemUiOverlayStyle(),
     );
+    final landingProxy = await preferences.getLandingProxySetting();
     final appStateOverrides = buildAppStateOverrides(appState);
     final configOverrides = buildConfigOverrides(config);
     final container = ProviderContainer(
-      overrides: [...appStateOverrides, ...configOverrides],
+      overrides: [
+        ...appStateOverrides,
+        ...configOverrides,
+        landingProxyProvider.overrideWith(
+          () => LandingProxyNotifier(landingProxy),
+        ),
+      ],
     );
     globalState.container = container;
     container

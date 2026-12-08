@@ -360,12 +360,22 @@ class _MobileDashboard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: gap,
                   children: [
-                    for (final widget in widgets)
+                    for (final widget in widgets) ...[
                       _OnScreen(
                         child: RepaintBoundary(
                           key: cardKeyOf(widget),
                           child: widget.card,
                         ),
+                      ),
+                      if (widget == DashboardWidget.outboundMode)
+                        const _OnScreen(
+                          child: RepaintBoundary(child: LandingProxyCard()),
+                        ),
+                    ],
+                    if (widgets.isNotEmpty &&
+                        !widgets.contains(DashboardWidget.outboundMode))
+                      const _OnScreen(
+                        child: RepaintBoundary(child: LandingProxyCard()),
                       ),
                   ],
                 ),

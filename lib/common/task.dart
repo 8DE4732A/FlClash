@@ -160,6 +160,7 @@ Future<RealProfile> makeRealProfileTask(MakeRealProfileState data) async {
 
 Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
   final rawConfig = Map.from(data.rawConfig);
+  final landingPayload = rawConfig.remove(landingProxyPayloadKey);
   final realPatchConfig = data.realPatchConfig;
   final profilesPath = data.profilesPath;
   final profileId = data.profileId;
@@ -429,6 +430,13 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
           ),
         );
   rawConfig['rules'] = [...mitmRules, ...rules];
+  if (landingPayload case {'definition': final Map definition}) {
+    applyLandingProxyToConfig(
+      rawConfig,
+      proxyDefinition: Map<String, dynamic>.from(definition),
+      preferredDialer: landingPayload['dialer'] as String?,
+    );
+  }
   final yaml = await _encodeYaml(Map<String, dynamic>.from(rawConfig));
   return (yaml: yaml, md5: yaml.toMd5(), counts: configCountsOf(rawConfig));
 }

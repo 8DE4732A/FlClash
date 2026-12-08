@@ -1421,5 +1421,7 @@
       }
     }
   },
-  "httpConditionTip": "Conditions on one field match any of them, on different fields all."
+  "httpConditionTip": "Conditions on one field match any of them, on different fields all.",
+  "landingProxy": "Landing proxy",
+  "landingProxyEmpty": "No custom proxies yet"
 }

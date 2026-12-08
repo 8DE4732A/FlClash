@@ -23,6 +23,7 @@ export 'iterable.dart';
 export 'javascript.dart';
 export 'keyboard.dart';
 export 'l10n_labels.dart';
+export 'landing_proxy.dart';
 export 'layout.dart';
 export 'link.dart';
 export 'link_receiver.dart';

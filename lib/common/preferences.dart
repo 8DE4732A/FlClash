@@ -179,6 +179,35 @@ class Preferences {
     await sharedPreferencesIns?.setString(bootRecordKey, json.encode(record));
   }
 
+  Future<LandingProxySetting> getLandingProxySetting() async {
+    try {
+      final sharedPreferencesIns = await _store.value;
+      final raw = sharedPreferencesIns?.getString(landingProxyRecordKey);
+      if (raw == null) {
+        return const LandingProxySetting();
+      }
+      final decoded = json.decode(raw);
+      if (decoded is! Map) {
+        return const LandingProxySetting();
+      }
+      return LandingProxySetting.fromJson(decoded.cast<String, Object?>());
+    } catch (e) {
+      commonPrint.log(
+        'getLandingProxySetting error ${e.toString()}',
+        logLevel: LogLevel.warning,
+      );
+      return const LandingProxySetting();
+    }
+  }
+
+  Future<void> saveLandingProxySetting(LandingProxySetting setting) async {
+    final sharedPreferencesIns = await _store.value;
+    await sharedPreferencesIns?.setString(
+      landingProxyRecordKey,
+      json.encode(setting.toJson()),
+    );
+  }
+
   Future<void> clearPreferences() async {
     final sharedPreferencesIns = await _store.value;
     await sharedPreferencesIns?.clear();

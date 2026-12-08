@@ -7,6 +7,7 @@ typedef _SetupInputs = (
   PatchClashConfig,
   NetworkProps,
   SetupParams,
+  LandingProxySelection?,
 );
 
 typedef BuiltProfile = ({
@@ -448,9 +449,19 @@ class SetupAction extends _$SetupAction {
         .read(patchClashConfigProvider.notifier)
         .update((state) => state.copyWith(mode: mode));
     if (mode == Mode.global) {
-      ref
-          .read(proxiesActionProvider.notifier)
-          .updateCurrentGroupName(GroupName.GLOBAL.name);
+      final proxiesAction = ref.read(proxiesActionProvider.notifier);
+      proxiesAction.updateCurrentGroupName(GroupName.GLOBAL.name);
+      if (ref.read(landingProxySelectionProvider) != null &&
+          ref
+              .read(groupsProvider)
+              .any((group) => group.name == defaultLandingGroupName)) {
+        unawaited(
+          proxiesAction.changeProxy(
+            groupName: GroupName.GLOBAL.name,
+            proxyName: defaultLandingGroupName,
+          ),
+        );
+      }
     }
   }
 
@@ -491,6 +502,7 @@ class SetupAction extends _$SetupAction {
           _effectivePatchConfig(ref.read(patchClashConfigProvider)),
           ref.read(networkSettingProvider),
           _appliedParams,
+          ref.read(landingProxySelectionProvider),
         );
   }
 
@@ -593,7 +605,20 @@ class SetupAction extends _$SetupAction {
     final isCustom = setupState.profileType == ProfileType.custom;
     final scriptContent = isCustom ? null : await setupState.script?.content;
     final hasScript = scriptContent?.isNotEmpty == true;
-    final profileBase = !isCustom && !hasScript
+    final landingSetting = ref.read(landingProxyProvider);
+    CustomProxy? landingProxy;
+    if (landingSetting.enabled && landingSetting.selectedProxyId != null) {
+      final sub = ref.listen(customProxiesProvider, (_, _) {});
+      try {
+        final customProxies = await ref.read(customProxiesProvider.future);
+        landingProxy = customProxies
+            .where((item) => item.id == landingSetting.selectedProxyId)
+            .firstOrNull;
+      } finally {
+        sub.close();
+      }
+    }
+    final profileBase = !isCustom && !hasScript && landingProxy == null
         ? await _core.getProfileBase(profileId)
         : null;
     Map<String, dynamic> rawConfig = isCustom
@@ -609,6 +634,12 @@ class SetupAction extends _$SetupAction {
     final rules = isCustom ? setupState.rules : <Rule>[];
     if (hasScript) {
       rawConfig = await handleEvaluate(scriptContent!, rawConfig);
+    }
+    if (landingProxy != null) {
+      rawConfig = Map<String, dynamic>.from(rawConfig)
+        ..[landingProxyPayloadKey] = <String, dynamic>{
+          'definition': landingProxy.definition,
+        };
     }
     final directory = await appPath.profilesPath;
     final hasCustomExit =
@@ -857,13 +888,23 @@ class SetupAction extends _$SetupAction {
       return getProfile(setupState: state, patchConfig: realPatchConfig);
     }, title: 'build profile');
     final profileFailed = realProfile == null;
-    final setupParams = _setupParams.copyWith(base: realProfile?.base);
+    final landingSelection = ref.read(landingProxySelectionProvider);
+    var setupParams = _setupParams.copyWith(base: realProfile?.base);
+    if (landingSelection != null && realPatchConfig.mode == Mode.global) {
+      setupParams = setupParams.copyWith(
+        selectedMap: {
+          ...setupParams.selectedMap,
+          GroupName.GLOBAL.name: defaultLandingGroupName,
+        },
+      );
+    }
     final inputs = switch (setupState) {
       final state? when !profileFailed => (
         state,
         realPatchConfig,
         networkSetting,
         _appliedParams,
+        landingSelection,
       ),
       _ => null,
     };
