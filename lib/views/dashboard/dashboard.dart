@@ -77,6 +77,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           : appLocalizations.dashboard,
       actions: [
         if (!editing) const LiveStatusButton(),
+        if (!editable && !editing) const LandingProxyAction(),
         if (editable && !editing)
           AppBarActionButton(
             data: IconButtonData(

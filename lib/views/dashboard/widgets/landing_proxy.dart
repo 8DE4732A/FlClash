@@ -28,79 +28,79 @@ CustomProxy? _findProxyById(List<CustomProxy> proxies, int? id) {
   return null;
 }
 
+Future<void> _openCustomProxies(BuildContext context) {
+  return showNestedSheet<void>(
+    context,
+    builder: (_) => const CustomProxiesView(),
+  );
+}
+
+Future<void> showLandingProxyPicker(BuildContext context, WidgetRef ref) async {
+  final initialProxies =
+      ref.read(customProxiesProvider).value ?? const <CustomProxy>[];
+  if (initialProxies.isEmpty) {
+    await _openCustomProxies(context);
+    return;
+  }
+  final res = await showNestedSheet<int>(
+    context,
+    builder: (sheetContext) => Consumer(
+      builder: (_, ref, _) {
+        final appLocalizations = sheetContext.appLocalizations;
+        final proxies =
+            ref.watch(customProxiesProvider).value ?? const <CustomProxy>[];
+        final byId = <int, CustomProxy>{
+          for (final proxy in proxies) proxy.id: proxy,
+        };
+        return SelectionSheet<int>(
+          title: appLocalizations.landingProxy,
+          primaryAction: IconButtonData(
+            glyph: AppGlyphs.compose,
+            tooltip: appLocalizations.proxies,
+            onPressed: () => _openCustomProxies(sheetContext),
+          ),
+          sections: [
+            const SelectionSection(items: [_noneProxyId]),
+            if (proxies.isNotEmpty)
+              SelectionSection(
+                label: appLocalizations.proxies,
+                items: [for (final proxy in proxies) proxy.id],
+                subtitleBuilder: (_, id) => byId[id]?.type,
+              ),
+          ],
+          labelBuilder: (id) => id == _noneProxyId
+              ? appLocalizations.none
+              : (byId[id]?.name ?? ''),
+          selectedOf: (ref) {
+            final setting = ref.watch(landingProxyProvider);
+            final selectedId = setting.selectedProxyId;
+            if (!setting.enabled ||
+                selectedId == null ||
+                !byId.containsKey(selectedId)) {
+              return _noneProxyId;
+            }
+            return selectedId;
+          },
+          onSelected: (id) => Navigator.of(sheetContext).pop(id),
+        );
+      },
+    ),
+  );
+  if (res == null || !context.mounted) {
+    return;
+  }
+  final notifier = ref.read(landingProxyProvider.notifier);
+  if (res == _noneProxyId) {
+    notifier.setEnabled(false);
+  } else {
+    notifier.selectProxy(res);
+  }
+}
+
 class LandingProxyCard extends ConsumerWidget {
   const LandingProxyCard({super.key});
 
   static const _iconSize = 48.0;
-
-  Future<void> _openCustomProxies(BuildContext context) {
-    return showNestedSheet<void>(
-      context,
-      builder: (_) => const CustomProxiesView(),
-    );
-  }
-
-  Future<void> _openPicker(BuildContext context, WidgetRef ref) async {
-    final initialProxies =
-        ref.read(customProxiesProvider).value ?? const <CustomProxy>[];
-    if (initialProxies.isEmpty) {
-      await _openCustomProxies(context);
-      return;
-    }
-    final res = await showNestedSheet<int>(
-      context,
-      builder: (sheetContext) => Consumer(
-        builder: (_, ref, _) {
-          final appLocalizations = sheetContext.appLocalizations;
-          final proxies =
-              ref.watch(customProxiesProvider).value ?? const <CustomProxy>[];
-          final byId = <int, CustomProxy>{
-            for (final proxy in proxies) proxy.id: proxy,
-          };
-          return SelectionSheet<int>(
-            title: appLocalizations.landingProxy,
-            primaryAction: IconButtonData(
-              glyph: AppGlyphs.compose,
-              tooltip: appLocalizations.proxies,
-              onPressed: () => _openCustomProxies(sheetContext),
-            ),
-            sections: [
-              const SelectionSection(items: [_noneProxyId]),
-              if (proxies.isNotEmpty)
-                SelectionSection(
-                  label: appLocalizations.proxies,
-                  items: [for (final proxy in proxies) proxy.id],
-                  subtitleBuilder: (_, id) => byId[id]?.type,
-                ),
-            ],
-            labelBuilder: (id) => id == _noneProxyId
-                ? appLocalizations.none
-                : (byId[id]?.name ?? ''),
-            selectedOf: (ref) {
-              final setting = ref.watch(landingProxyProvider);
-              final selectedId = setting.selectedProxyId;
-              if (!setting.enabled ||
-                  selectedId == null ||
-                  !byId.containsKey(selectedId)) {
-                return _noneProxyId;
-              }
-              return selectedId;
-            },
-            onSelected: (id) => Navigator.of(sheetContext).pop(id),
-          );
-        },
-      ),
-    );
-    if (res == null || !context.mounted) {
-      return;
-    }
-    final notifier = ref.read(landingProxyProvider.notifier);
-    if (res == _noneProxyId) {
-      notifier.setEnabled(false);
-    } else {
-      notifier.selectProxy(res);
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -134,7 +134,7 @@ class LandingProxyCard extends ConsumerWidget {
         ref.read(landingProxyProvider.notifier).setEnabled(true);
         return;
       }
-      _openPicker(context, ref);
+      showLandingProxyPicker(context, ref);
     }
 
     return DashboardCard(
@@ -142,7 +142,7 @@ class LandingProxyCard extends ConsumerWidget {
       padding: dashboardCardPadding(
         DashboardDensityScope.of(context),
       ).copyWith(top: 16, bottom: 16),
-      onTap: () => _openPicker(context, ref),
+      onTap: () => showLandingProxyPicker(context, ref),
       child: Row(
         spacing: 14,
         children: [
@@ -187,6 +187,32 @@ class LandingProxyCard extends ConsumerWidget {
             onChanged: handleSwitchChanged,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class LandingProxyAction extends ConsumerWidget {
+  const LandingProxyAction({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    final selection = ref.watch(landingProxySelectionProvider);
+    return AppBarActionButton(
+      data: IconButtonData(
+        glyph: AppGlyphs.link,
+        tooltip: selection == null
+            ? appLocalizations.landingProxy
+            : '${appLocalizations.landingProxy} · ${selection.name}',
+        onPressed: () => showLandingProxyPicker(context, ref),
+      ),
+      icon: GlyphIcon(
+        AppGlyphs.link,
+        color: selection == null
+            ? colorScheme.onSurfaceVariant
+            : colorScheme.primary,
       ),
     );
   }

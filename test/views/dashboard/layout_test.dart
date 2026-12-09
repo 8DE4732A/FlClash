@@ -140,6 +140,22 @@ void main() {
     await teardown(tester);
   });
 
+  testWidgets('the desktop keeps the grid and offers the landing proxy from '
+      'its bar', (tester) async {
+    await pumpDashboard(tester, const Size(1220, 824));
+
+    expect(find.byType(LandingProxyAction), findsOneWidget);
+    expect(
+      find.byTooltip(currentAppLocalizations.landingProxy),
+      findsOneWidget,
+    );
+    expect(find.byType(LandingProxyCard), findsNothing);
+    expect(find.byType(ConnectionsTableCard), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await teardown(tester);
+  });
+
   testWidgets('the table lines its text up with the column and its head with '
       'the group tiles', (tester) async {
     seedGroups(10);
@@ -445,6 +461,8 @@ void main() {
     expect(card.right, 400 - 16);
     expect(find.byType(VpnCard), findsOneWidget);
     expect(find.byType(NetworkTakeoverCard), findsNothing);
+    expect(find.byType(LandingProxyCard), findsOneWidget);
+    expect(find.byType(LandingProxyAction), findsNothing);
 
     await teardown(tester);
   });

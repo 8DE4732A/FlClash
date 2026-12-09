@@ -53,6 +53,7 @@ void main() {
     WidgetTester tester, {
     List<CustomProxy> proxies = sampleProxies,
     LandingProxySetting initial = const LandingProxySetting(),
+    Widget child = const LandingProxyCard(),
   }) async {
     final scoped = ProviderContainer(
       overrides: [
@@ -75,7 +76,7 @@ void main() {
         container: scoped,
         child: TestApp(
           child: HostScaffold(
-            body: ListView(children: const [LandingProxyCard()]),
+            body: ListView(children: [child]),
           ),
         ),
       ),
@@ -150,6 +151,25 @@ void main() {
     expect(
       scoped.read(landingProxyProvider),
       const LandingProxySetting(enabled: true, selectedProxyId: 2),
+    );
+  });
+
+  testWidgets('the bar action opens the same picker', (tester) async {
+    final scoped = await pumpCard(
+      tester,
+      child: const LandingProxyAction(),
+    );
+
+    await tester.tap(find.byTooltip(currentAppLocalizations.landingProxy));
+    await tester.pumpAndSettle();
+
+    expect(find.text('StaticUS'), findsOneWidget);
+    await tester.tap(find.text('StaticUS'));
+    await tester.pumpAndSettle();
+
+    expect(
+      scoped.read(landingProxyProvider),
+      const LandingProxySetting(enabled: true, selectedProxyId: 1),
     );
   });
 
