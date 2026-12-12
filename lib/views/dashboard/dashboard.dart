@@ -279,7 +279,7 @@ class _DesktopDashboard extends StatelessWidget {
             topHeight +
             controlHeight * controlRows.length +
             middleHeight +
-            gap * (rows.length - 1);
+            gap * rows.length;
         final tablesFit = constraints.maxHeight >= rowsHeight + tablesHeight;
         final fills = constraints.maxHeight >= rowsHeight + summaryHeight;
         return SingleChildScrollView(
