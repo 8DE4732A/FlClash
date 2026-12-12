@@ -212,6 +212,10 @@ class _DesktopDashboard extends StatelessWidget {
                 ),
                 sized(controlHeight, row(switches)),
                 sized(
+                  controlHeight,
+                  const RepaintBoundary(child: LandingProxyTile()),
+                ),
+                sized(
                   middleHeight,
                   row(const [(1, IntranetIpCard()), (1, ProfilesCard())]),
                 ),
@@ -224,6 +228,27 @@ class _DesktopDashboard extends StatelessWidget {
             ),
           );
         }
+        final desktopSwitches = switches.length > 1;
+        final controlRows = [
+          if (desktopSwitches) ...[
+            sized(
+              controlHeight,
+              row(const [(2, OutboundModeBar()), (2, LandingProxyTile())]),
+            ),
+            sized(
+              controlHeight,
+              row([for (final (_, tile) in switches) (2, tile)]),
+            ),
+          ] else
+            sized(
+              controlHeight,
+              row([
+                (2, const OutboundModeBar()),
+                (1, switches.single.$2),
+                (1, const LandingProxyTile()),
+              ]),
+            ),
+        ];
         final rows = [
           sized(
             topHeight,
@@ -233,10 +258,7 @@ class _DesktopDashboard extends StatelessWidget {
               (1, SpeedCard(direction: TrafficDirection.download)),
             ]),
           ),
-          sized(
-            controlHeight,
-            row([(2, const OutboundModeBar()), ...switches]),
-          ),
+          ...controlRows,
           sized(
             middleHeight,
             row([
@@ -255,9 +277,9 @@ class _DesktopDashboard extends StatelessWidget {
         final rowsHeight =
             padding.vertical +
             topHeight +
-            controlHeight +
+            controlHeight * controlRows.length +
             middleHeight +
-            gap * 3;
+            gap * (rows.length - 1);
         final tablesFit = constraints.maxHeight >= rowsHeight + tablesHeight;
         final fills = constraints.maxHeight >= rowsHeight + summaryHeight;
         return SingleChildScrollView(
