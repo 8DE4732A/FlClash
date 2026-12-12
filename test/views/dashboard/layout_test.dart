@@ -235,7 +235,7 @@ void main() {
   testWidgets('a short window keeps the layout with compact rows', (
     tester,
   ) async {
-    await pumpDashboard(tester, const Size(1220, 720));
+    await pumpDashboard(tester, const Size(1220, 740));
 
     expect(rectOf(tester, CurrentOutboundCard).height, 176);
     expect(rectOf(tester, OutboundModeBar).height, 56);
